@@ -33,7 +33,7 @@ struct PanelView: View {
             Divider()
             HStack {
                 Spacer()
-                Button("終了", action: onQuit).controlSize(.small)
+                Button("終了", action: onQuit)
             }
         }
         .padding(16)

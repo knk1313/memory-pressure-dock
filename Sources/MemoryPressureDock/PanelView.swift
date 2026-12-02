@@ -1,3 +1,4 @@
+import MacSettingsUI
 import SwiftUI
 
 enum Format {
@@ -26,55 +27,63 @@ struct PanelView: View {
     var onQuit: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             memorySection
-            Divider()
             networkSection
-            Divider()
             HStack {
                 Spacer()
-                Button("終了", action: onQuit)
+                Button("終了", action: onQuit).buttonStyle(.settings)
             }
         }
         .padding(16)
-        .frame(width: 340)
+        .frame(width: 360)
     }
 
     // MARK: メモリ
 
     private var memorySection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("メモリ").font(.headline)
-            HStack(spacing: 6) {
-                Circle().fill(Color(nsColor: model.pressure.color)).frame(width: 10, height: 10)
-                    .accessibilityHidden(true)
-                Text("メモリプレッシャー: \(model.pressure.label)").fontWeight(.medium)
+        SettingsSection("メモリ") {
+            SettingsRow(title: "メモリプレッシャー") {
+                HStack(spacing: 6) {
+                    Circle().fill(Color(nsColor: model.pressure.color)).frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
+                    Text(model.pressure.label).foregroundStyle(.secondary)
+                }
             }
             .accessibilityElement(children: .combine)
+            SettingsDivider()
             row("使用メモリ", usedText)
+            SettingsDivider()
             row("スワップ使用量", Format.bytes(model.memory?.swapUsed))
-
-            Text("メモリ使用量が多いアプリ・プロセス").font(.subheadline).padding(.top, 4)
-            if let sample = model.processes {
-                if sample.top.isEmpty {
-                    Text("取得できません").foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(sample.top.enumerated()), id: \.element.id) { index, entry in
-                        HStack {
-                            Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
-                            Text(entry.name).lineLimit(1).truncationMode(.middle)
-                            if entry.processCount > 1 {
-                                Text("(\(entry.processCount)プロセス)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(Format.bytes(entry.bytes)).monospacedDigit()
-                        }
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            } else {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("集計中…").foregroundStyle(.secondary) }
+            SettingsDivider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("メモリ使用量が多いアプリ・プロセス").font(.subheadline).fontWeight(.medium)
+                processList
             }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder private var processList: some View {
+        if let sample = model.processes {
+            if sample.top.isEmpty {
+                Text("取得できません").foregroundStyle(.secondary)
+            } else {
+                ForEach(Array(sample.top.enumerated()), id: \.element.id) { index, entry in
+                    HStack {
+                        Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        Text(entry.name).lineLimit(1).truncationMode(.middle)
+                        if entry.processCount > 1 {
+                            Text("(\(entry.processCount)プロセス)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(Format.bytes(entry.bytes)).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        } else {
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("集計中…").foregroundStyle(.secondary) }
         }
     }
 
@@ -87,21 +96,22 @@ struct PanelView: View {
     // MARK: ネットワーク
 
     private var networkSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("ネットワーク").font(.headline)
+        SettingsSection("ネットワーク", footer: "現在流れているデータ量です。回線の最大速度ではありません。") {
             row("接続状態", model.network?.stateLabel ?? "確認中…")
+            SettingsDivider()
             row("接続種別", connectionKindText)
+            SettingsDivider()
             row("下り通信量", downText)
+            SettingsDivider()
             row("上り通信量", upText)
-            Text("現在流れているデータ量です。回線の最大速度ではありません。")
-                .font(.caption).foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Button("接続を確認") { model.runConnectivityCheck() }
+            SettingsDivider()
+            SettingsRow(title: "接続を確認") {
+                Button("確認") { model.runConnectivityCheck() }
+                    .buttonStyle(.settings)
                     .disabled(isChecking)
-                checkResult
             }
-            .padding(.top, 4)
+            checkResult
+                .padding(.horizontal, 14).padding(.bottom, 8)
         }
     }
 
@@ -163,10 +173,8 @@ struct PanelView: View {
     }
 
     private func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).monospacedDigit().multilineTextAlignment(.trailing)
+        SettingsRow(title: label) {
+            Text(value).monospacedDigit().foregroundStyle(.secondary).multilineTextAlignment(.trailing)
         }
         .accessibilityElement(children: .combine)
     }

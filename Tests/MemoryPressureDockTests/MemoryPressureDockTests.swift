@@ -17,6 +17,24 @@ final class ProcessGroupingTests: XCTestCase {
         XCTAssertNil(ProcessSampler.outermostAppBundle(in: "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent"))
     }
 
+    func testChildProcessBelongsToAncestorApp() {
+        let paths: [pid_t: String] = [
+            10: "/Applications/verTerm.app/Contents/MacOS/bun",
+            11: "/bin/zsh",
+            12: "/opt/homebrew/bin/node",
+            20: "/opt/homebrew/bin/node",
+        ]
+        let parents: [pid_t: pid_t] = [10: 1, 11: 10, 12: 11, 20: 1]
+        XCTAssertEqual(ProcessSampler.owningAppBundle(of: 12, paths: paths, parents: parents), "/Applications/verTerm.app")
+        XCTAssertEqual(ProcessSampler.owningAppBundle(of: 10, paths: paths, parents: parents), "/Applications/verTerm.app")
+        XCTAssertNil(ProcessSampler.owningAppBundle(of: 20, paths: paths, parents: parents))
+    }
+
+    func testParentCycleDoesNotLoop() {
+        let paths: [pid_t: String] = [5: "/bin/a", 6: "/bin/b"]
+        XCTAssertNil(ProcessSampler.owningAppBundle(of: 5, paths: paths, parents: [5: 6, 6: 5]))
+    }
+
     func testSampleReturnsAtMostFiveSortedEntries() {
         let sample = ProcessSampler().sample(limit: 5)
         XCTAssertLessThanOrEqual(sample.top.count, 5)

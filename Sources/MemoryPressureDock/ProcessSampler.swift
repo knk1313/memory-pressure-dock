@@ -17,24 +17,33 @@ struct ProcessSample {
 
 /// プロセスごとのメモリ使用量を集計する。重い処理なのでバックグラウンドで呼ぶ。
 ///
-/// 集約ルール: 実行ファイルのパスが `xxx.app/` の内側にあるプロセスは、
-/// パス上で最も外側の `.app` に属すると判定する（例: Chrome のヘルパーは
-/// `/Applications/Google Chrome.app/Contents/Frameworks/.../Helpers/...` にある）。
-/// それ以外（CLI、システムの XPC サービスなど）は所属を確実に判定できないので個別に扱う。
+/// 集約ルール:
+/// 1. 実行ファイルのパスが `xxx.app/` の内側にあるプロセスは、パス上で最も外側の `.app` に属する
+///    （例: Chrome のヘルパーは `/Applications/Google Chrome.app/Contents/Frameworks/.../Helpers/...` にある）。
+/// 2. 1 に当てはまらないプロセスは、親をたどって最初に見つかる `.app` のプロセスに属する
+///    （例: 自作アプリの中で動くシェル、エージェント、開発サーバー）。
+/// 3. どちらでも決まらないもの（親が launchd の CLI、システムの XPC サービスなど）は個別に扱う。
+///    親子関係のない WebKit の WebContent などは、公開 API では所属を判定できないのでここに入る。
 final class ProcessSampler {
     private var nameCache: [String: String] = [:]
 
     func sample(limit: Int = 5) -> ProcessSample {
-        let pids = Self.allPIDs()
+        let pids = Self.allPIDs().filter { $0 > 0 }
+        var paths: [pid_t: String] = [:]
+        var parents: [pid_t: pid_t] = [:]
+        for pid in pids {
+            if let path = Self.executablePath(of: pid) { paths[pid] = path }
+            if let ppid = Self.parentPID(of: pid) { parents[pid] = ppid }
+        }
         var groups: [String: (name: String, bytes: UInt64, count: Int, isApp: Bool)] = [:]
         var readable = 0
         var unreadable = 0
 
-        for pid in pids where pid > 0 {
+        for pid in pids {
             guard let footprint = Self.footprint(of: pid) else { unreadable += 1; continue }
             readable += 1
-            let path = Self.executablePath(of: pid)
-            if let path, let bundle = Self.outermostAppBundle(in: path) {
+            let path = paths[pid]
+            if let bundle = Self.owningAppBundle(of: pid, paths: paths, parents: parents) {
                 let name = appName(for: bundle)
                 var g = groups[bundle] ?? (name, 0, 0, true)
                 g.bytes += footprint
@@ -64,6 +73,25 @@ final class ProcessSampler {
     static func outermostAppBundle(in path: String) -> String? {
         guard let range = path.range(of: ".app/") else { return nil }
         return String(path[path.startIndex..<path.index(range.lowerBound, offsetBy: 4)])
+    }
+
+    /// 自分のパス、なければ親をたどって、最初に見つかる `.app` を返す。
+    /// 親をたどる段数に上限を置き、親子関係が壊れていても無限に回らないようにする。
+    static func owningAppBundle(of pid: pid_t, paths: [pid_t: String], parents: [pid_t: pid_t]) -> String? {
+        var current = pid
+        for _ in 0..<64 {
+            if let path = paths[current], let bundle = outermostAppBundle(in: path) { return bundle }
+            guard let parent = parents[current], parent > 1, parent != current else { return nil }
+            current = parent
+        }
+        return nil
+    }
+
+    private static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        let n = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
+        return n == size ? pid_t(info.pbi_ppid) : nil
     }
 
     private static func allPIDs() -> [pid_t] {

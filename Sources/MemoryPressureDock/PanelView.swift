@@ -69,7 +69,7 @@ struct PanelView: View {
     // MARK: CPU
 
     private var cpuSection: some View {
-        SettingsSection("CPU", footer: "アプリ・プロセスの使用率は、1コアを使い切ると100%です。複数のコアを使うと100%を超えます。") {
+        SettingsSection("CPU", footer: "アプリ・プロセスの使用率は、全コアを使い切ると100%です。") {
             row("CPU使用率", model.cpuUsage.map(Format.percent) ?? "計測中…")
             SettingsDivider()
             VStack(alignment: .leading, spacing: 6) {

@@ -5,7 +5,7 @@ struct ProcessEntry: Identifiable {
     let id: String          // 集約キー（.app のパス）または "pid:<pid>"
     let name: String
     let bytes: UInt64       // phys_footprint（アクティビティモニタの「メモリ」と同じ指標）
-    let cpuPercent: Double  // 1コア使い切りで100。前回の集計との差分から求める（初回は0）
+    let cpuPercent: Double  // 全コアを使い切りで100（全体のCPU使用率と同じ基準）。前回の集計との差分から求める（初回は0）
     let processCount: Int
     let isAggregatedApp: Bool
 }
@@ -84,8 +84,9 @@ final class ProcessSampler {
         previousCPU = currentCPU
         previousTime = now
 
+        let coreCount = Double(max(ProcessInfo.processInfo.processorCount, 1))
         let entries = groups.map { key, g in
-            let percent = elapsed.map { $0 > 0 ? Double(g.cpuNanos) / Double($0) * 100 : 0 } ?? 0
+            let percent = elapsed.map { $0 > 0 ? Double(g.cpuNanos) / Double($0) * 100 / coreCount : 0 } ?? 0
             return ProcessEntry(id: key, name: g.name, bytes: g.bytes, cpuPercent: percent,
                                 processCount: g.count, isAggregatedApp: g.isApp)
         }

@@ -56,7 +56,7 @@ swift test                               # テスト
 | 総容量・スワップ | `sysctl hw.memsize`、`sysctl vm.swapusage` |
 | プロセスの使用量 | `proc_pid_rusage`の`ri_phys_footprint`（アクティビティモニタの「メモリ」と同じ指標） |
 | CPU使用率（全体） | `host_processor_info`のコアごとのティック数を、前回との差分から割合にする（user・system・niceを使用中とみなす） |
-| CPU使用率（アプリ・プロセス） | `proc_pid_rusage`の`ri_user_time`と`ri_system_time`を、前回の集計との差分から求める。1コアを使い切ると100%で、複数コアを使うと100%を超える。アプリ単位の集約はメモリと同じ |
+| CPU使用率（アプリ・プロセス） | `proc_pid_rusage`の`ri_user_time`と`ri_system_time`を、前回の集計との差分から求める。全コアを使い切ると100%で、全体のCPU使用率と同じ基準にそろえる（差分をコア数で割る）。アプリ単位の集約はメモリと同じ |
 | アプリ単位の集約 | 実行ファイルのパスが`xxx.app/`の内側にあるプロセスを、最も外側の`.app`にまとめる（ChromeのヘルパーはChromeにまとまる）。`.app`の外にあるプロセスは、親をたどって最初に見つかる`.app`のプロセスにまとめる（自作アプリの中で動くシェルや開発サーバーは、そのアプリにまとまる）。親をたどっても`.app`がないものと、親子関係のない`WebKit.WebContent`などは、所属を判定できないため個別に表示する |
 | 接続状態・種別 | `NWPathMonitor` |
 | Wi‑Fi名 | `CoreWLAN`（取れないときは「Wi‑Fi」とだけ表示する） |

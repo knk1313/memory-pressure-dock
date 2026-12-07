@@ -6,6 +6,7 @@ enum Format {
         guard let value else { return "取得できません" }
         return format(Int64(clamping: value), style: .memory)
     }
+    static func percent(_ value: Double) -> String { String(format: "%.0f%%", value) }
     static func rate(_ bytesPerSecond: Double) -> String {
         format(Int64(bytesPerSecond.rounded()), style: .decimal) + "/秒"
     }
@@ -29,6 +30,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             memorySection
+            cpuSection
             networkSection
             HStack {
                 Spacer()
@@ -58,18 +60,37 @@ struct PanelView: View {
             SettingsDivider()
             VStack(alignment: .leading, spacing: 6) {
                 Text("メモリ使用量が多いアプリ・プロセス").font(.subheadline).fontWeight(.medium)
-                processList
+                processList(\.topMemory) { Format.bytes($0.bytes) }
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
         }
     }
 
-    @ViewBuilder private var processList: some View {
+    // MARK: CPU
+
+    private var cpuSection: some View {
+        SettingsSection("CPU", footer: "アプリ・プロセスの使用率は、1コアを使い切ると100%です。複数のコアを使うと100%を超えます。") {
+            row("CPU使用率", model.cpuUsage.map(Format.percent) ?? "計測中…")
+            SettingsDivider()
+            VStack(alignment: .leading, spacing: 6) {
+                Text("CPU使用率が高いアプリ・プロセス").font(.subheadline).fontWeight(.medium)
+                if model.processes?.cpuAvailable == false {
+                    HStack(spacing: 6) { ProgressView().controlSize(.small); Text("計測中…").foregroundStyle(.secondary) }
+                } else {
+                    processList(\.topCPU) { Format.percent($0.cpuPercent) }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder private func processList(_ keyPath: KeyPath<ProcessSample, [ProcessEntry]>,
+                                          value: @escaping (ProcessEntry) -> String) -> some View {
         if let sample = model.processes {
-            if sample.top.isEmpty {
+            if sample[keyPath: keyPath].isEmpty {
                 Text("取得できません").foregroundStyle(.secondary)
             } else {
-                ForEach(Array(sample.top.enumerated()), id: \.element.id) { index, entry in
+                ForEach(Array(sample[keyPath: keyPath].enumerated()), id: \.element.id) { index, entry in
                     HStack {
                         Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
                         Text(entry.name).lineLimit(1).truncationMode(.middle)
@@ -77,7 +98,7 @@ struct PanelView: View {
                             Text("(\(entry.processCount)プロセス)").font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Text(Format.bytes(entry.bytes)).monospacedDigit()
+                        Text(value(entry)).monospacedDigit()
                     }
                     .accessibilityElement(children: .combine)
                 }

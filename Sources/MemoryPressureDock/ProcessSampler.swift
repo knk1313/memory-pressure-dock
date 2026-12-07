@@ -5,17 +5,21 @@ struct ProcessEntry: Identifiable {
     let id: String          // 集約キー（.app のパス）または "pid:<pid>"
     let name: String
     let bytes: UInt64       // phys_footprint（アクティビティモニタの「メモリ」と同じ指標）
+    let cpuPercent: Double  // 1コア使い切りで100。前回の集計との差分から求める（初回は0）
     let processCount: Int
     let isAggregatedApp: Bool
 }
 
 struct ProcessSample {
-    let top: [ProcessEntry]
+    let topMemory: [ProcessEntry]
+    let topCPU: [ProcessEntry]
+    let cpuAvailable: Bool     // 前回の集計がなく、CPU使用率をまだ求められないときはfalse
     let readableCount: Int
     let unreadableCount: Int   // 権限がなく使用量を読めなかったプロセス数
 }
 
-/// プロセスごとのメモリ使用量を集計する。重い処理なのでバックグラウンドで呼ぶ。
+/// プロセスごとのメモリ使用量とCPU使用率を集計する。重い処理なのでバックグラウンドで呼ぶ。
+/// CPU使用率は、`proc_pid_rusage`のCPU時間（user＋system）を前回の呼び出しと比べた差分から求める。
 ///
 /// 集約ルール:
 /// 1. 実行ファイルのパスが `xxx.app/` の内側にあるプロセスは、パス上で最も外側の `.app` に属する
@@ -26,8 +30,20 @@ struct ProcessSample {
 ///    親子関係のない WebKit の WebContent などは、公開 API では所属を判定できないのでここに入る。
 final class ProcessSampler {
     private var nameCache: [String: String] = [:]
+    private var previousCPU: [pid_t: UInt64] = [:]   // pidごとのCPU時間（ナノ秒）
+    private var previousTime: UInt64?                 // 前回の集計時刻（ナノ秒）
 
-    func sample(limit: Int = 5) -> ProcessSample {
+    private static let timebase: mach_timebase_info_data_t = {
+        var t = mach_timebase_info_data_t()
+        mach_timebase_info(&t)
+        return t
+    }()
+
+    private static func nanoseconds(_ ticks: UInt64) -> UInt64 {
+        ticks &* UInt64(timebase.numer) / UInt64(timebase.denom)
+    }
+
+    func sample(limit: Int = 3) -> ProcessSample {
         let pids = Self.allPIDs().filter { $0 > 0 }
         var paths: [pid_t: String] = [:]
         var parents: [pid_t: pid_t] = [:]
@@ -35,31 +51,48 @@ final class ProcessSampler {
             if let path = Self.executablePath(of: pid) { paths[pid] = path }
             if let ppid = Self.parentPID(of: pid) { parents[pid] = ppid }
         }
-        var groups: [String: (name: String, bytes: UInt64, count: Int, isApp: Bool)] = [:]
+        var groups: [String: (name: String, bytes: UInt64, cpuNanos: UInt64, count: Int, isApp: Bool)] = [:]
         var readable = 0
         var unreadable = 0
+        let now = Self.nanoseconds(mach_absolute_time())
+        let elapsed = previousTime.map { now &- $0 }
+        var currentCPU: [pid_t: UInt64] = [:]
 
         for pid in pids {
-            guard let footprint = Self.footprint(of: pid) else { unreadable += 1; continue }
+            guard let usage = Self.usage(of: pid) else { unreadable += 1; continue }
+            let footprint = usage.footprint
+            // 前回の集計がないとき（初回）は差分を取れないので0にする。
+            // 前回の集計の後に始まったプロセスは、CPU時間の全体が今回の分になる。
+            let cpuNanos = usage.cpuNanos
+            currentCPU[pid] = cpuNanos
+            let cpuDelta: UInt64 = elapsed == nil ? 0 : cpuNanos &- min(previousCPU[pid] ?? 0, cpuNanos)
             readable += 1
             let path = paths[pid]
             if let bundle = Self.owningAppBundle(of: pid, paths: paths, parents: parents) {
                 let name = appName(for: bundle)
-                var g = groups[bundle] ?? (name, 0, 0, true)
+                var g = groups[bundle] ?? (name, 0, 0, 0, true)
                 g.bytes += footprint
+                g.cpuNanos += cpuDelta
                 g.count += 1
                 groups[bundle] = g
             } else {
                 let name = path.map { ($0 as NSString).lastPathComponent } ?? Self.shortName(of: pid) ?? "PID \(pid)"
-                groups["pid:\(pid)"] = (name, footprint, 1, false)
+                groups["pid:\(pid)"] = (name, footprint, cpuDelta, 1, false)
             }
         }
 
-        let top = groups
-            .map { ProcessEntry(id: $0.key, name: $0.value.name, bytes: $0.value.bytes, processCount: $0.value.count, isAggregatedApp: $0.value.isApp) }
-            .sorted { $0.bytes > $1.bytes }
-            .prefix(limit)
-        return ProcessSample(top: Array(top), readableCount: readable, unreadableCount: unreadable)
+        previousCPU = currentCPU
+        previousTime = now
+
+        let entries = groups.map { key, g in
+            let percent = elapsed.map { $0 > 0 ? Double(g.cpuNanos) / Double($0) * 100 : 0 } ?? 0
+            return ProcessEntry(id: key, name: g.name, bytes: g.bytes, cpuPercent: percent,
+                                processCount: g.count, isAggregatedApp: g.isApp)
+        }
+        let topMemory = entries.sorted { $0.bytes > $1.bytes }.prefix(limit)
+        let topCPU = entries.sorted { $0.cpuPercent > $1.cpuPercent }.prefix(limit)
+        return ProcessSample(topMemory: Array(topMemory), topCPU: Array(topCPU), cpuAvailable: elapsed != nil,
+                             readableCount: readable, unreadableCount: unreadable)
     }
 
     private func appName(for bundlePath: String) -> String {
@@ -105,14 +138,15 @@ final class ProcessSampler {
         return Array(pids.prefix(Int(n)))
     }
 
-    private static func footprint(of pid: pid_t) -> UInt64? {
+    private static func usage(of pid: pid_t) -> (footprint: UInt64, cpuNanos: UInt64)? {
         var info = rusage_info_v4()
         let r = withUnsafeMutablePointer(to: &info) { ptr in
             ptr.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
                 proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
             }
         }
-        return r == 0 ? info.ri_phys_footprint : nil
+        guard r == 0 else { return nil }
+        return (info.ri_phys_footprint, nanoseconds(info.ri_user_time &+ info.ri_system_time))
     }
 
     private static func executablePath(of pid: pid_t) -> String? {

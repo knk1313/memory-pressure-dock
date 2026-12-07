@@ -7,9 +7,16 @@ enum Diagnostics {
         let m = MemoryStats.read()
         print("memory used/total:", Format.bytes(m.used), "/", Format.bytes(m.total),
               " compressed:", Format.bytes(m.compressed), " swap:", Format.bytes(m.swapUsed), "/", Format.bytes(m.swapTotal))
-        let s = ProcessSampler().sample(limit: 5)
+        let cpu = CPUSampler()
+        let processSampler = ProcessSampler()
+        _ = cpu.sample()
+        _ = processSampler.sample(limit: 3)
+        Thread.sleep(forTimeInterval: 1)
+        print("cpu:", cpu.sample().map { Format.percent($0) } ?? "取得できません")
+        let s = processSampler.sample(limit: 3)
         print("processes readable:", s.readableCount, " unreadable:", s.unreadableCount)
-        for e in s.top { print("  ", e.name, Format.bytes(e.bytes), "procs=\(e.processCount)") }
+        for e in s.topMemory { print("  mem", e.name, Format.bytes(e.bytes), "procs=\(e.processCount)") }
+        for e in s.topCPU { print("  cpu", e.name, Format.percent(e.cpuPercent), "procs=\(e.processCount)") }
 
         let sem = DispatchSemaphore(value: 0)
         let monitor = NetworkStatusMonitor()

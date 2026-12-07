@@ -35,11 +35,28 @@ final class ProcessGroupingTests: XCTestCase {
         XCTAssertNil(ProcessSampler.owningAppBundle(of: 5, paths: paths, parents: [5: 6, 6: 5]))
     }
 
-    func testSampleReturnsAtMostFiveSortedEntries() {
-        let sample = ProcessSampler().sample(limit: 5)
-        XCTAssertLessThanOrEqual(sample.top.count, 5)
-        XCTAssertGreaterThan(sample.readableCount, 0)
-        XCTAssertEqual(sample.top.map(\.bytes), sample.top.map(\.bytes).sorted(by: >))
+    func testSampleReturnsAtMostThreeSortedEntries() {
+        let sampler = ProcessSampler()
+        let first = sampler.sample(limit: 3)
+        XCTAssertFalse(first.cpuAvailable)
+        XCTAssertLessThanOrEqual(first.topMemory.count, 3)
+        XCTAssertGreaterThan(first.readableCount, 0)
+        XCTAssertEqual(first.topMemory.map(\.bytes), first.topMemory.map(\.bytes).sorted(by: >))
+
+        Thread.sleep(forTimeInterval: 0.5)
+        let second = sampler.sample(limit: 3)
+        XCTAssertTrue(second.cpuAvailable)
+        XCTAssertLessThanOrEqual(second.topCPU.count, 3)
+        XCTAssertEqual(second.topCPU.map(\.cpuPercent), second.topCPU.map(\.cpuPercent).sorted(by: >))
+    }
+
+    func testCPUSamplerReturnsPercentOnSecondSample() {
+        let sampler = CPUSampler()
+        XCTAssertNil(sampler.sample())
+        Thread.sleep(forTimeInterval: 0.3)
+        let usage = sampler.sample()
+        XCTAssertNotNil(usage)
+        if let usage { XCTAssertTrue((0...100).contains(usage)) }
     }
 }
 

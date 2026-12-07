@@ -14,11 +14,13 @@ final class PanelModel: ObservableObject {
     @Published var pressure: PressureLevel = .unknown
     @Published var memory: MemorySnapshot?
     @Published var processes: ProcessSample?
+    @Published var cpuUsage: Double?
     @Published var network: NetworkStatus?
     @Published var throughput: ThroughputState = .measuring
     @Published var check: CheckState = .idle
 
     private let sampler = ProcessSampler()
+    private let cpuSampler = CPUSampler()
     private let throughputSampler = ThroughputSampler()
     private let networkMonitor = NetworkStatusMonitor()
     private let work = DispatchQueue(label: "panel.sampling", qos: .utility)
@@ -31,12 +33,16 @@ final class PanelModel: ObservableObject {
         isOpen = true
         throughput = .measuring
         throughputSampler.reset()
+        cpuSampler.reset()
+        cpuUsage = nil
         networkMonitor.start { [weak self] status in self?.network = status }
         refreshMemory()
+        refreshCPU()
         refreshProcesses()
         refreshThroughput()
         timers = [
             schedule(every: 2) { [weak self] in self?.refreshMemory() },
+            schedule(every: 2) { [weak self] in self?.refreshCPU() },
             schedule(every: 3) { [weak self] in self?.refreshProcesses() },
             schedule(every: 1) { [weak self] in self?.refreshThroughput() },
         ]
@@ -77,12 +83,23 @@ final class PanelModel: ObservableObject {
         }
     }
 
+    private func refreshCPU() {
+        let sampler = cpuSampler
+        work.async { [weak self] in
+            let usage = sampler.sample()
+            DispatchQueue.main.async {
+                // 取得に失敗した回は、前回の値を残す
+                if self?.isOpen == true, let usage { self?.cpuUsage = usage }
+            }
+        }
+    }
+
     private func refreshProcesses() {
         guard !processScanInFlight else { return }
         processScanInFlight = true
         let sampler = self.sampler
         work.async { [weak self] in
-            let sample = sampler.sample(limit: 5)
+            let sample = sampler.sample(limit: 3)
             DispatchQueue.main.async {
                 self?.processScanInFlight = false
                 if self?.isOpen == true { self?.processes = sample }

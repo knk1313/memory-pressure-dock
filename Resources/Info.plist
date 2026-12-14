@@ -4,7 +4,7 @@
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>ja</string>
     <key>CFBundleLocalizations</key><array><string>ja</string></array>
-    <key>CFBundleExecutable</key><string>MemoryPressureDock</string>
+    <key>CFBundleExecutable</key><string>Memory Pressure Dock</string>
     <key>CFBundleIdentifier</key><string>dev.local.MemoryPressureDock</string>
     <key>CFBundleName</key><string>Memory Pressure Dock</string>
     <key>CFBundleDisplayName</key><string>Memory Pressure Dock</string>

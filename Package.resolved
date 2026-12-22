@@ -1,13 +1,13 @@
 {
-  "originHash" : "15606932331f82d97c7cfd49cba43b082405b6b01f01f39586df9eefee186d9c",
+  "originHash" : "550e56b2c1b4747f3030ef5be7646536dbf5ac9da1072ff3ba88534c3eb488cf",
   "pins" : [
     {
       "identity" : "mac-settings-ui",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/knk1313/mac-settings-ui",
       "state" : {
-        "revision" : "960930c40578b56621fc5559367759208e1eeb0d",
-        "version" : "0.1.1"
+        "revision" : "a743dc5a87ccc79db4ea1e7022a755612bb1847e",
+        "version" : "0.2.0"
       }
     }
   ],

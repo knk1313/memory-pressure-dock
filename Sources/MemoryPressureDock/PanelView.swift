@@ -54,9 +54,9 @@ struct PanelView: View {
             }
             .accessibilityElement(children: .combine)
             SettingsDivider()
-            row("使用メモリ", usedText)
+            SettingsValueRow("使用メモリ", value: usedText)
             SettingsDivider()
-            row("スワップ使用量", Format.bytes(model.memory?.swapUsed))
+            SettingsValueRow("スワップ使用量", value: Format.bytes(model.memory?.swapUsed))
             SettingsDivider()
             VStack(alignment: .leading, spacing: 6) {
                 Text("メモリ使用量が多いアプリ・プロセス").font(.subheadline).fontWeight(.medium)
@@ -70,7 +70,7 @@ struct PanelView: View {
 
     private var cpuSection: some View {
         SettingsSection("CPU", footer: "アプリ・プロセスの使用率は、全コアを使い切ると100%です。") {
-            row("CPU使用率", model.cpuUsage.map(Format.percent) ?? "計測中…")
+            SettingsValueRow("CPU使用率", value: model.cpuUsage.map(Format.percent) ?? "計測中…")
             SettingsDivider()
             VStack(alignment: .leading, spacing: 6) {
                 Text("CPU使用率が高いアプリ・プロセス").font(.subheadline).fontWeight(.medium)
@@ -118,13 +118,13 @@ struct PanelView: View {
 
     private var networkSection: some View {
         SettingsSection("ネットワーク", footer: "現在流れているデータ量です。回線の最大速度ではありません。") {
-            row("接続状態", model.network?.stateLabel ?? "確認中…")
+            SettingsValueRow("接続状態", value: model.network?.stateLabel ?? "確認中…")
             SettingsDivider()
-            row("接続種別", connectionKindText)
+            SettingsValueRow("接続種別", value: connectionKindText)
             SettingsDivider()
-            row("下り通信量", downText)
+            SettingsValueRow("下り通信量", value: downText)
             SettingsDivider()
-            row("上り通信量", upText)
+            SettingsValueRow("上り通信量", value: upText)
             SettingsDivider()
             SettingsRow(title: "接続を確認") {
                 Button("確認") { model.runConnectivityCheck() }
@@ -178,9 +178,9 @@ struct PanelView: View {
             }
         case .success(let r):
             VStack(alignment: .leading, spacing: 6) {
-                row("下り速度", Format.bitsPerSecond(r.downBitsPerSecond))
-                row("上り速度", Format.bitsPerSecond(r.upBitsPerSecond))
-                row("応答時間", r.baseRTTMilliseconds.map { "\(Int($0.rounded())) ms" } ?? "取得できません")
+                SettingsValueRow("下り速度", value: Format.bitsPerSecond(r.downBitsPerSecond))
+                SettingsValueRow("上り速度", value: Format.bitsPerSecond(r.upBitsPerSecond))
+                SettingsValueRow("応答時間", value: r.baseRTTMilliseconds.map { "\(Int($0.rounded())) ms" } ?? "取得できません")
                 Text("測定先: \(r.endpoint ?? "取得できません")").font(.caption).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
             }
@@ -191,12 +191,5 @@ struct PanelView: View {
             Text("タイムアウト（\(Int(SpeedTest.timeout))秒以内に終わりませんでした）").foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-
-    private func row(_ label: String, _ value: String) -> some View {
-        SettingsRow(title: label) {
-            Text(value).monospacedDigit().foregroundStyle(.secondary).multilineTextAlignment(.trailing)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

@@ -1,9 +1,10 @@
 import AppKit
+import MacSettingsUI
 import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
-    private var panel: PanelController!
+    private var panel: MenuPanelController!
     private let pressureMonitor = MemoryPressureMonitor()
     private let model = PanelModel()
 
@@ -16,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.action = #selector(togglePopover(_:))
         }
 
-        panel = PanelController(content: PanelView(model: model, onQuit: { NSApp.terminate(nil) }))
+        panel = MenuPanelController(activatesApp: true, content: PanelView(model: model, onQuit: { NSApp.terminate(nil) }))
         panel.onClose = { [weak self] in self?.model.panelDidClose() }
 
         pressureMonitor.onChange = { [weak self] level in self?.apply(level) }
@@ -42,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.setAccessibilityLabel(description)
     }
 
-    @objc private func togglePopover(_ sender: NSStatusBarButton) {
+    @MainActor @objc private func togglePopover(_ sender: NSStatusBarButton) {
         if !panel.isShown {
             pressureMonitor.refresh()
             model.panelDidOpen()

@@ -50,6 +50,15 @@ final class ProcessGroupingTests: XCTestCase {
         XCTAssertEqual(second.topCPU.map(\.cpuPercent), second.topCPU.map(\.cpuPercent).sorted(by: >))
     }
 
+    func testResetMakesTheNextSampleStartOver() {
+        let sampler = ProcessSampler()
+        _ = sampler.sample(limit: 3)
+        sampler.reset()
+        XCTAssertFalse(sampler.sample(limit: 3).cpuAvailable)
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertTrue(sampler.sample(limit: 3).cpuAvailable)
+    }
+
     func testCPUSamplerReturnsPercentOnSecondSample() {
         let sampler = CPUSampler()
         XCTAssertNil(sampler.sample())

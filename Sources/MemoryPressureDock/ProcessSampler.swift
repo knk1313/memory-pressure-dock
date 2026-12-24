@@ -43,6 +43,12 @@ final class ProcessSampler {
         ticks &* UInt64(timebase.numer) / UInt64(timebase.denom)
     }
 
+    /// 前回の集計を捨てる。次の集計はCPU使用率を出さず、その次から出す。
+    func reset() {
+        previousCPU = [:]
+        previousTime = nil
+    }
+
     func sample(limit: Int = 3) -> ProcessSample {
         let pids = Self.allPIDs().filter { $0 > 0 }
         var paths: [pid_t: String] = [:]

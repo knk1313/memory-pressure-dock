@@ -32,9 +32,14 @@ final class PanelModel: ObservableObject {
         guard !isOpen else { return }
         isOpen = true
         throughput = .measuring
-        throughputSampler.reset()
-        cpuSampler.reset()
         cpuUsage = nil
+        // 前に開いたときの値と比べると、閉じていた間の平均になるので、基準を取り直す。
+        // 集計と同じキューで行い、終わっていない集計と重ならないようにする
+        work.async { [throughputSampler, cpuSampler, sampler] in
+            throughputSampler.reset()
+            cpuSampler.reset()
+            sampler.reset()
+        }
         networkMonitor.start { [weak self] status in self?.network = status }
         refreshMemory()
         refreshCPU()

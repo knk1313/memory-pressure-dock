@@ -127,11 +127,13 @@ final class ProcessSampler {
         return nil
     }
 
-    private static func parentPID(of pid: pid_t) -> pid_t? {
-        var info = proc_bsdinfo()
-        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-        let n = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size)
-        return n == size ? pid_t(info.pbi_ppid) : nil
+    /// 親のPID。他のユーザーのプロセスでも読める`PROC_PIDT_SHORTBSDINFO`を使う。
+    /// ターミナルのシェルの親は、多くの場合root権限で動く`login`で、`PROC_PIDTBSDINFO`ではその先のアプリまでたどれない。
+    static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = proc_bsdshortinfo()
+        let size = Int32(MemoryLayout<proc_bsdshortinfo>.size)
+        let n = proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &info, size)
+        return n == size ? pid_t(info.pbsi_ppid) : nil
     }
 
     private static func allPIDs() -> [pid_t] {

@@ -30,6 +30,13 @@ final class ProcessGroupingTests: XCTestCase {
         XCTAssertNil(ProcessSampler.owningAppBundle(of: 20, paths: paths, parents: parents))
     }
 
+    /// ターミナルとシェルの間には、root権限の`login`が入る。そこで親をたどれなくなると、
+    /// ターミナルで動かしたものがアプリにまとまらない。root権限の代表として、launchd（PID 1）で確かめる
+    func testParentOfProcessOwnedByAnotherUserIsReadable() {
+        XCTAssertEqual(ProcessSampler.parentPID(of: 1), 0)
+        XCTAssertEqual(ProcessSampler.parentPID(of: getpid()), getppid())
+    }
+
     func testParentCycleDoesNotLoop() {
         let paths: [pid_t: String] = [5: "/bin/a", 6: "/bin/b"]
         XCTAssertNil(ProcessSampler.owningAppBundle(of: 5, paths: paths, parents: [5: 6, 6: 5]))
